@@ -21,5 +21,6 @@ def serialize(conn, row):
             "original": f"{base}/original",
             "mask": f"{base}/mask" if row["status"] == "completed" else None,
             "overlay": f"{base}/overlay" if row["status"] == "completed" else None,
+            "corrected": f"{base}/corrected" if row["status"] == "completed" and row["corrected_at"] else None,
         },
     })

@@ -17,7 +17,8 @@ export type Analysis = {
     errorCode: string | null;
     queuePosition: number | null;
     processingStage: 'preprocessing' | 'inference' | 'postprocessing' | null;
-    files: {original: string; mask: string | null; overlay: string | null};
+    correctedAt: string | null;
+    files: {original: string; mask: string | null; overlay: string | null; corrected: string | null};
 };
 
 export type AnalysisPage = {

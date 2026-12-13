@@ -3,6 +3,7 @@ import {useQuery} from '@tanstack/react-query';
 import {useBeforeUnload, useBlocker} from 'react-router';
 import type {Analysis} from '../../api/Analysis.ts';
 import {analysisKeys} from '../../hooks/analysisKeys.ts';
+import {useSaveCorrectedMask} from '../../hooks/useCorrectedMask.ts';
 import {masksEqual, packMask, paintSegment, restoreMask, type Bounds, type Point} from '../../utils/maskEditing.ts';
 import {loadMaskSource, type MaskSource} from './maskSource.ts';
 import styles from './MaskEditor.module.css';
@@ -14,7 +15,7 @@ type Tool = 'brush' | 'eraser' | 'pan';
 export const MaskEditor = ({analysis, onClose}: Props) => {
     const source = useQuery({
         queryKey: [...analysisKeys.detail(analysis.id), 'editor-source'],
-        queryFn: ({signal}) => loadMaskSource(analysis.id, analysis.width, analysis.height, signal),
+        queryFn: ({signal}) => loadMaskSource(analysis.id, analysis.width, analysis.height, analysis.files.corrected !== null, signal),
         // The original prediction is immutable; SSE must not replace a local editing session.
         staleTime: 'static',
         gcTime: 0,
@@ -58,6 +59,8 @@ const EditorCanvas = ({source, analysis, onClose}: Props & {source: MaskSource})
     const [exitRequested, setExitRequested] = useState(false);
     const [exportStatus, setExportStatus] = useState('');
     const [exporting, setExporting] = useState(false);
+    const [saved, setSaved] = useState(source.corrected);
+    const save = useSaveCorrectedMask(analysis.id);
     const historyLimit = Math.max(1, Math.min(50, Math.floor(32 * 1024 * 1024 / Math.ceil(source.pixels.length / 8))));
     const blocker = useBlocker(history.dirty);
     useBeforeUnload(useCallback((event: BeforeUnloadEvent) => {
@@ -176,7 +179,7 @@ const EditorCanvas = ({source, analysis, onClose}: Props & {source: MaskSource})
         commitStroke();
         if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
     };
-    const exportMask = () => {
+    const maskBlob = () => new Promise<Blob | null>(resolve => {
         const working = workingRef.current!;
         const canvas = document.createElement('canvas');
         canvas.width = source.width; canvas.height = source.height;
@@ -188,16 +191,34 @@ const EditorCanvas = ({source, analysis, onClose}: Props & {source: MaskSource})
             rgba.data[offset + 3] = 255;
         }
         context.putImageData(rgba, 0, 0);
+        canvas.toBlob(resolve, 'image/png');
+    });
+    const exportMask = async () => {
         setExporting(true);
-        canvas.toBlob(blob => {
-            setExporting(false);
-            if (!blob) { setExportStatus('Nie udało się przygotować PNG. Spróbuj ponownie.'); return; }
-            const url = URL.createObjectURL(blob), link = document.createElement('a');
-            link.href = url; link.download = `${analysis.filename.replace(/\.png$/i, '')}-corrected-mask.png`;
-            document.body.append(link); link.click(); link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60_000);
-            setExportStatus('Przygotowano pobranie PNG. Poprawki nadal nie są zapisane na serwerze.');
-        }, 'image/png');
+        const blob = await maskBlob();
+        setExporting(false);
+        if (!blob) { setExportStatus('Nie udało się przygotować PNG. Spróbuj ponownie.'); return; }
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url; link.download = `${analysis.filename.replace(/\.png$/i, '')}-corrected-mask.png`;
+        document.body.append(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        setExportStatus(history.dirty ? 'Przygotowano pobranie PNG. Poprawki nadal nie są zapisane na serwerze.'
+            : 'Przygotowano pobranie PNG.');
+    };
+    const saveMask = async () => {
+        const working = workingRef.current!;
+        const snapshot = packMask(working.pixels);
+        setExportStatus('');
+        const blob = await maskBlob();
+        if (!blob) { setExportStatus('Nie udało się przygotować PNG. Spróbuj ponownie.'); return; }
+        save.mutate(blob, {
+            onSuccess: () => {
+                working.initial = snapshot;
+                setSaved(true);
+                updateHistory();
+                setExportStatus('Zapisano poprawioną maskę na serwerze. Predykcja modelu pozostaje bez zmian.');
+            },
+        });
     };
     const leave = () => {
         if (blocker.state === 'blocked') blocker.proceed();
@@ -212,8 +233,8 @@ const EditorCanvas = ({source, analysis, onClose}: Props & {source: MaskSource})
     }, [confirmExit]);
 
     return <div className={styles.editor}>
-        <p className={styles.notice}>Edycja lokalna. Predykcja modelu pozostaje bez zmian.
-            Poprawioną maskę możesz pobrać jako PNG; zapis na serwerze pojawi się w kolejnym kroku.</p>
+        <p className={styles.notice}>{source.corrected && 'Edytujesz zapisaną poprawkę. '}Predykcja modelu pozostaje
+            bez zmian — poprawki zapisujesz na serwerze jako osobną maskę.</p>
         <div className={styles.toolbar} role="group" aria-label="Narzędzia edycji maski">
             {(['brush', 'eraser', 'pan'] as const).map(value => <button key={value} type="button"
                 aria-pressed={tool === value} onClick={() => setTool(value)}>
@@ -258,15 +279,19 @@ const EditorCanvas = ({source, analysis, onClose}: Props & {source: MaskSource})
             </div>
         </div>
         <div className={styles.toolbar}>
-            <button disabled={exporting} onClick={exportMask}>{exporting ? 'Przygotowanie PNG…' : 'Pobierz poprawioną maskę PNG'}</button>
+            <button disabled={save.isPending || !history.dirty} onClick={() => void saveMask()}>
+                {save.isPending ? 'Zapisywanie…' : 'Zapisz poprawki na serwerze'}</button>
+            <button disabled={exporting} onClick={() => void exportMask()}>{exporting ? 'Przygotowanie PNG…' : 'Pobierz poprawioną maskę PNG'}</button>
             <button onClick={() => history.dirty ? setExitRequested(true) : onClose()}>Zakończ edycję</button>
-            <span role="status">{history.dirty ? 'Masz lokalne poprawki.' : 'Maska zgodna z predykcją.'}</span>
+            <span role="status">{history.dirty ? 'Masz niezapisane poprawki.'
+                : saved ? 'Maska zgodna z zapisaną poprawką.' : 'Maska zgodna z predykcją.'}</span>
         </div>
         {exportStatus && <p role="status">{exportStatus}</p>}
+        {save.isError && <p role="alert">{save.error.message}</p>}
         {confirmExit && <div ref={confirmationRef} tabIndex={-1} className={styles.confirmation} role="alertdialog" aria-modal="false"
             aria-labelledby="discard-mask-heading">
-            <h3 id="discard-mask-heading">Odrzucić lokalne poprawki?</h3>
-            <p>Poprawki nie są zapisane na serwerze. Możesz najpierw pobrać PNG.</p>
+            <h3 id="discard-mask-heading">Odrzucić niezapisane poprawki?</h3>
+            <p>Poprawki nie są zapisane na serwerze. Możesz je najpierw zapisać lub pobrać PNG.</p>
             <div className={styles.toolbar}>
                 <button onClick={() => { setExitRequested(false); if (blocker.state === 'blocked') blocker.reset(); }}>Kontynuuj edycję</button>
                 <button onClick={leave}>Odrzuć poprawki i wyjdź</button>

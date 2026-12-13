@@ -69,17 +69,18 @@ test('user corrects the mask, downloads it and the guard protects unsaved edits'
     await expect(canvas).toBeVisible();
     await expect(page.getByText('Maska zgodna z predykcją.')).toBeVisible();
 
+    await canvas.scrollIntoViewIfNeeded();
     const box = (await canvas.boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.7);
     await page.mouse.down();
     await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.75, {steps: 10});
     await page.mouse.up();
-    await expect(page.getByText('Masz lokalne poprawki.')).toBeVisible();
+    await expect(page.getByText('Masz niezapisane poprawki.')).toBeVisible();
 
     await page.getByRole('button', {name: 'Cofnij'}).click();
     await expect(page.getByText('Maska zgodna z predykcją.')).toBeVisible();
     await page.getByRole('button', {name: 'Ponów'}).click();
-    await expect(page.getByText('Masz lokalne poprawki.')).toBeVisible();
+    await expect(page.getByText('Masz niezapisane poprawki.')).toBeVisible();
 
     const download = page.waitForEvent('download');
     await page.getByRole('button', {name: 'Pobierz poprawioną maskę PNG'}).click();
@@ -87,13 +88,45 @@ test('user corrects the mask, downloads it and the guard protects unsaved edits'
 
     await expect(page.getByRole('button', {name: 'Wyloguj'})).toBeDisabled();
     await page.getByRole('button', {name: 'Zakończ edycję'}).click();
-    await expect(page.getByRole('alertdialog', {name: 'Odrzucić lokalne poprawki?'})).toBeVisible();
+    await expect(page.getByRole('alertdialog', {name: 'Odrzucić niezapisane poprawki?'})).toBeVisible();
     await page.getByRole('button', {name: 'Kontynuuj edycję'}).click();
-    await expect(page.getByText('Masz lokalne poprawki.')).toBeVisible();
+    await expect(page.getByText('Masz niezapisane poprawki.')).toBeVisible();
 
     await page.getByRole('button', {name: 'Zakończ edycję'}).click();
     await page.getByRole('button', {name: 'Odrzuć poprawki i wyjdź'}).click();
     await expect(page.getByRole('button', {name: 'Edytuj maskę'})).toBeVisible();
+});
+
+test('user saves the corrected mask on the server and restores the prediction', async ({page}) => {
+    await signIn(page);
+    await startAnalysis(page, 'zapis-maski.png');
+
+    await page.getByRole('button', {name: 'Edytuj maskę'}).click();
+    const canvas = page.getByLabel('Obraz z edytowaną maską');
+    await expect(page.getByText('Maska zgodna z predykcją.')).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Zapisz poprawki na serwerze'})).toBeDisabled();
+
+    await canvas.scrollIntoViewIfNeeded();
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.75, {steps: 10});
+    await page.mouse.up();
+    await page.getByRole('button', {name: 'Zapisz poprawki na serwerze'}).click();
+    await expect(page.getByText('Maska zgodna z zapisaną poprawką.')).toBeVisible();
+    await expect(page.getByText('Zapisano poprawioną maskę na serwerze.', {exact: false})).toBeVisible();
+
+    await page.getByRole('button', {name: 'Zakończ edycję'}).click();
+    await expect(page.getByRole('button', {name: 'Poprawiona maska'})).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', {name: 'Edytuj poprawioną maskę'}).click();
+    await expect(page.getByText('Maska zgodna z zapisaną poprawką.')).toBeVisible();
+    await page.getByRole('button', {name: 'Zakończ edycję'}).click();
+
+    await page.getByRole('button', {name: 'Przywróć predykcję modelu'}).click();
+    await page.getByRole('button', {name: 'Usuń poprawkę'}).click();
+    await expect(page.getByRole('button', {name: 'Edytuj maskę'})).toBeVisible();
+    await expect(page.getByRole('button', {name: 'Poprawiona maska'})).toHaveCount(0);
 });
 
 test('user deletes a finished analysis', async ({page}) => {

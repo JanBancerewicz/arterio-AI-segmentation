@@ -3,17 +3,20 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import type {Analysis} from '../api/Analysis.ts';
 import {type AnalysisFileKind, fetchAnalysisFile} from '../api/analyses.ts';
 import {analysisKeys} from '../hooks/analysisKeys.ts';
+import {useDeleteCorrectedMask} from '../hooks/useCorrectedMask.ts';
 import styles from './AnalysisFiles.module.css';
 import {MaskEditor} from './mask-editor/MaskEditor.tsx';
 
 const labels: Record<AnalysisFileKind, string> = {
-    original: 'Oryginał', mask: 'Maska', overlay: 'Nałożenie maski',
+    original: 'Oryginał', mask: 'Maska', overlay: 'Nałożenie maski', corrected: 'Poprawiona maska',
 };
 
 export const AnalysisFiles = ({analysis}: {analysis: Analysis}) => {
     const [editing, setEditing] = useState(false);
     const [kind, setKind] = useState<AnalysisFileKind | null>(null);
-    const available = (['original', 'mask', 'overlay'] as const)
+    const [restoreRequested, setRestoreRequested] = useState(false);
+    const restore = useDeleteCorrectedMask(analysis.id);
+    const available = (['original', 'mask', 'overlay', 'corrected'] as const)
         .filter(item => item === 'original' || (analysis.status === 'completed' && analysis.files[item]));
     const selected = kind && available.includes(kind) ? kind
         : available.includes('overlay') ? 'overlay' : 'original';
@@ -34,8 +37,25 @@ export const AnalysisFiles = ({analysis}: {analysis: Analysis}) => {
         {(analysis.status === 'failed' || analysis.status === 'cancelled') &&
             <p>Ta analiza nie ma wyniku segmentacji.</p>}
         <FilePreview key={selected} analysis={analysis} kind={selected} />
+        <div className={styles.fileActions}>
         {analysis.status === 'completed' && analysis.files.mask && <button className={styles.button}
-            onClick={() => setEditing(true)}>Edytuj maskę</button>}
+            onClick={() => setEditing(true)}>{analysis.files.corrected ? 'Edytuj poprawioną maskę' : 'Edytuj maskę'}</button>}
+        {analysis.files.corrected && !restoreRequested && <button className={styles.button}
+            onClick={() => setRestoreRequested(true)}>Przywróć predykcję modelu</button>}
+        </div>
+        {analysis.files.corrected && restoreRequested && <div role="alertdialog" aria-modal="false"
+            aria-labelledby="restore-mask-heading">
+            <h3 id="restore-mask-heading">Usunąć zapisaną poprawkę?</h3>
+            <p>Poprawiona maska zostanie usunięta z serwera. Predykcja modelu pozostaje bez zmian.</p>
+            <div className={styles.fileActions}>
+                <button className={styles.button} disabled={restore.isPending}
+                    onClick={() => restore.mutate(undefined, {onSuccess: () => setRestoreRequested(false)})}>
+                    {restore.isPending ? 'Usuwanie…' : 'Usuń poprawkę'}</button>
+                <button className={styles.button} disabled={restore.isPending}
+                    onClick={() => setRestoreRequested(false)}>Anuluj</button>
+            </div>
+        </div>}
+        {restore.isError && <p role="alert">{restore.error.message}</p>}
         </>}
     </section>;
 };
@@ -83,7 +103,7 @@ const FilePreview = ({analysis, kind}: {analysis: Analysis; kind: AnalysisFileKi
                 onClick={() => void image.refetch()}>Spróbuj ponownie</button>
         </div>}
         {decodeError && <p role="alert">Nie można wyświetlić obrazu. Możesz spróbować pobrać plik.</p>}
-        <img ref={imageRef} className={kind === 'mask' ? `${styles.image} ${styles.mask}` : styles.image} hidden={!image.data || decodeError}
+        <img ref={imageRef} className={kind === 'mask' || kind === 'corrected' ? `${styles.image} ${styles.mask}` : styles.image} hidden={!image.data || decodeError}
             alt={`${labels[kind]} — ${analysis.filename}`} onError={() => setDecodeError(true)}
             onLoad={() => setDecodeError(false)} />
         </div>

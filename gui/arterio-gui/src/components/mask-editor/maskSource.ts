@@ -10,9 +10,9 @@ const decode = async (blob: Blob): Promise<HTMLImageElement> => {
     } finally { URL.revokeObjectURL(url); }
 };
 
-export const loadMaskSource = async (id: string, width: number, height: number, signal: AbortSignal) => {
+export const loadMaskSource = async (id: string, width: number, height: number, corrected: boolean, signal: AbortSignal) => {
     const blobs = await Promise.all([
-        fetchAnalysisFile(id, 'original', signal), fetchAnalysisFile(id, 'mask', signal),
+        fetchAnalysisFile(id, 'original', signal), fetchAnalysisFile(id, corrected ? 'corrected' : 'mask', signal),
     ]);
     const [original, mask] = await Promise.all(blobs.map(decode));
     if ([original, mask].some(image => image.naturalWidth !== width || image.naturalHeight !== height)) {
@@ -33,7 +33,7 @@ export const loadMaskSource = async (id: string, width: number, height: number, 
         }
         pixels[i] = value;
     }
-    return {original, pixels, width, height};
+    return {original, pixels, width, height, corrected};
 };
 
 export type MaskSource = Awaited<ReturnType<typeof loadMaskSource>>;

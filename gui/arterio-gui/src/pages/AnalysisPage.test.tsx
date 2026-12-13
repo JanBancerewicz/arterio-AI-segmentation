@@ -63,7 +63,7 @@ describe('AnalysisPage', () => {
     });
 
     it('explains a failed analysis', async () => {
-        serve(analysisFixture({status: 'failed', errorMessage: 'Zabrakło pamięci GPU.', files: {original: 'x', mask: null, overlay: null}}));
+        serve(analysisFixture({status: 'failed', errorMessage: 'Zabrakło pamięci GPU.', files: {original: 'x', mask: null, overlay: null, corrected: null}}));
         renderWithRouter(routes(), `/analyses/${id}`);
         expect(await screen.findByText('Zabrakło pamięci GPU.')).toBeInTheDocument();
         expect(screen.getByText('Ta analiza nie ma wyniku segmentacji.')).toBeInTheDocument();
@@ -93,6 +93,32 @@ describe('AnalysisPage', () => {
         renderWithRouter(routes(true), `/analyses/${id}`);
         expect(await screen.findByRole('button', {name: 'Usuń analizę'})).toBeDisabled();
         expect(screen.getByText('Zakończ edycję maski przed usunięciem analizy.')).toBeInTheDocument();
+    });
+
+    it('shows a saved correction and restores the prediction only after confirmation', async () => {
+        let restored = false;
+        serve(analysisFixture({correctedAt: '2026-11-20T11:00:00Z', files: {
+            ...analysisFixture().files, corrected: `/api/v1/analyses/${id}/files/corrected`,
+        }}));
+        server.use(http.delete(`/api/v1/analyses/${id}/files/corrected`, () => {
+            restored = true;
+            return HttpResponse.json(analysisFixture());
+        }));
+        renderWithRouter(routes(), `/analyses/${id}`);
+        await userEvent.click(await screen.findByRole('button', {name: 'Poprawiona maska'}));
+        expect(screen.getByRole('button', {name: 'Poprawiona maska'})).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByRole('button', {name: 'Edytuj poprawioną maskę'})).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', {name: 'Przywróć predykcję modelu'}));
+        expect(screen.getByRole('alertdialog', {name: 'Usunąć zapisaną poprawkę?'})).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', {name: 'Anuluj'}));
+        expect(restored).toBe(false);
+        serve(analysisFixture());
+        await userEvent.click(screen.getByRole('button', {name: 'Przywróć predykcję modelu'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Usuń poprawkę'}));
+        expect(await screen.findByRole('button', {name: 'Edytuj maskę'})).toBeInTheDocument();
+        expect(restored).toBe(true);
+        expect(screen.queryByRole('button', {name: 'Poprawiona maska'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Nałożenie maski'})).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('handles a missing or foreign analysis', async () => {

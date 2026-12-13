@@ -27,7 +27,7 @@ export const cancelAnalysis = (id: string): Promise<Analysis> =>
 export const deleteAnalysis = (id: string): Promise<void> =>
     apiRequest<void>(`/analyses/${encodeURIComponent(id)}`, {method: 'DELETE'});
 
-export type AnalysisFileKind = 'original' | 'mask' | 'overlay';
+export type AnalysisFileKind = 'original' | 'mask' | 'overlay' | 'corrected';
 
 export const fetchAnalysisFile = (id: string, kind: AnalysisFileKind, signal?: AbortSignal, download = false): Promise<Blob> =>
     apiImageRequest(`/analyses/${encodeURIComponent(id)}/files/${kind}${download ? '?download=true' : ''}`, {signal});
@@ -38,3 +38,12 @@ export const createAnalysis = (input: CreateAnalysisInput): Promise<Analysis> =>
     body.append('modelId', input.modelId);
     return apiRequest<Analysis>('/analyses', {method: 'POST', body});
 };
+
+export const saveCorrectedMask = (id: string, mask: Blob): Promise<Analysis> => {
+    const body = new FormData();
+    body.append('file', mask, 'corrected-mask.png');
+    return apiRequest<Analysis>(`/analyses/${encodeURIComponent(id)}/files/corrected`, {method: 'PUT', body});
+};
+
+export const deleteCorrectedMask = (id: string): Promise<Analysis> =>
+    apiRequest<Analysis>(`/analyses/${encodeURIComponent(id)}/files/corrected`, {method: 'DELETE'});

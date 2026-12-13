@@ -20,10 +20,12 @@ export const analysisFixture = (overrides: Partial<Analysis> = {}): Analysis => 
         errorCode: null,
         queuePosition: null,
         processingStage: null,
+        correctedAt: null,
         files: {
             original: `/api/v1/analyses/${id}/files/original`,
             mask: `/api/v1/analyses/${id}/files/mask`,
             overlay: `/api/v1/analyses/${id}/files/overlay`,
+            corrected: null,
         },
         ...overrides,
     };

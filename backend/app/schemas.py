@@ -44,6 +44,7 @@ class Files(ApiModel):
     original: str
     mask: str | None
     overlay: str | None
+    corrected: str | None
 
 
 class Analysis(ApiModel):
@@ -63,6 +64,7 @@ class Analysis(ApiModel):
     error_code: str | None
     queue_position: int | None
     processing_stage: Literal["preprocessing", "inference", "postprocessing"] | None
+    corrected_at: datetime | None
     files: Files
 
 

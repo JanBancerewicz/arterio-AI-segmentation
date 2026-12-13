@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, File, Form, Query, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageChops, UnidentifiedImageError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import MAX_FILE_BYTES, STORAGE_DIR, WORKER_STALE_SECONDS
@@ -125,6 +125,34 @@ def models(user: CurrentUser):
                               available=model.available) for model in entries]
 
 
+def check_upload_size(width, height):
+    if min(width, height) < 256 or max(width, height) > 4096:
+        raise ApiError(422, "INVALID_IMAGE_SIZE", "Każdy bok obrazu musi mieć od 256 do 4096 pikseli.")
+
+
+def read_png(file, check_size):
+    data = file.file.read(MAX_FILE_BYTES + 1)
+    if len(data) > MAX_FILE_BYTES:
+        raise ApiError(413, "FILE_TOO_LARGE", "Maksymalny rozmiar pliku to 10 MiB.")
+    if not data:
+        raise ApiError(422, "INVALID_IMAGE", "Plik jest pusty.")
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ApiError(415, "UNSUPPORTED_FILE_TYPE", "Wymagany jest obraz PNG.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(data)) as image:
+                check_size(*image.size)
+                if getattr(image, "n_frames", 1) != 1:
+                    raise ApiError(422, "IMAGE_ANIMATED", "Wymagana jest pojedyncza klatka PNG.")
+                image.verify()
+            image = Image.open(BytesIO(data))
+            image.load()
+    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        raise ApiError(422, "INVALID_IMAGE", "Nie można odczytać obrazu PNG.") from None
+    return data, image
+
+
 @app.post("/api/v1/analyses", status_code=201, response_model=Analysis,
           dependencies=[Depends(same_origin)], responses={
               **AUTH_ERRORS, 403: {"model": ErrorResponse, "description": "FORBIDDEN_ORIGIN"},
@@ -140,27 +168,8 @@ def create_analysis(user: CurrentUser, response: Response, file: Annotated[Uploa
         raise ApiError(422, "MODEL_NOT_FOUND", "Nieznany model.")
     if not model.available:
         raise ApiError(503, "MODEL_UNAVAILABLE", "Model jest niedostępny. Brakuje skonfigurowanego checkpointu.")
-    data = file.file.read(MAX_FILE_BYTES + 1)
-    if len(data) > MAX_FILE_BYTES:
-        raise ApiError(413, "FILE_TOO_LARGE", "Maksymalny rozmiar pliku to 10 MiB.")
-    if not data:
-        raise ApiError(422, "INVALID_IMAGE", "Plik jest pusty.")
-    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
-        raise ApiError(415, "UNSUPPORTED_FILE_TYPE", "Wymagany jest obraz PNG.")
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(BytesIO(data)) as image:
-                width, height = image.size
-                if min(width, height) < 256 or max(width, height) > 4096:
-                    raise ApiError(422, "INVALID_IMAGE_SIZE", "Każdy bok obrazu musi mieć od 256 do 4096 pikseli.")
-                if getattr(image, "n_frames", 1) != 1:
-                    raise ApiError(422, "IMAGE_ANIMATED", "Wymagana jest pojedyncza klatka PNG.")
-                image.verify()
-            with Image.open(BytesIO(data)) as image:
-                image.load()
-    except (UnidentifiedImageError, OSError, ValueError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning):
-        raise ApiError(422, "INVALID_IMAGE", "Nie można odczytać obrazu PNG.") from None
+    data, image = read_png(file, check_upload_size)
+    width, height = image.size
     analysis_id = uuid4()
     folder = STORAGE_DIR / str(analysis_id)
     filename = (file.filename or "image.png").replace("\\", "/").split("/")[-1]
@@ -256,7 +265,8 @@ def delete_analysis(analysis_id: UUID, user: CurrentUser):
 @app.get("/api/v1/analyses/{analysis_id}/files/{kind}", responses={
     **ANALYSIS_ERRORS, 409: {"model": ErrorResponse, "description": "RESULT_NOT_READY"},
 })
-def get_file(analysis_id: UUID, kind: Literal["original", "mask", "overlay"], user: CurrentUser, download: bool = False):
+def get_file(analysis_id: UUID, kind: Literal["original", "mask", "overlay", "corrected"], user: CurrentUser,
+             download: bool = False):
     with connect() as conn:
         row = find_analysis(conn, analysis_id, user.id)
     if kind != "original" and row["status"] != "completed":
@@ -266,3 +276,63 @@ def get_file(analysis_id: UUID, kind: Literal["original", "mask", "overlay"], us
         raise ApiError(404, "FILE_NOT_FOUND", "Nie znaleziono pliku.")
     return FileResponse(path, media_type="image/png", filename=f"{kind}.png",
                         content_disposition_type="attachment" if download else "inline")
+
+
+def binary_mask(image):
+    red, green, blue, alpha = image.convert("RGBA").split()
+    if (alpha.getextrema() != (255, 255) or ImageChops.difference(red, green).getbbox()
+            or ImageChops.difference(red, blue).getbbox()
+            or any(count for value, count in enumerate(red.histogram()) if value not in (0, 255))):
+        raise ApiError(422, "INVALID_MASK", "Maska musi być nieprzezroczysta i binarna: 0 dla tła, 255 dla naczyń.")
+    return red
+
+
+def find_completed(conn, analysis_id, user_id):
+    row = conn.execute("SELECT * FROM analyses WHERE id = %s AND user_id = %s FOR UPDATE",
+                       (analysis_id, user_id)).fetchone()
+    if not row:
+        raise ApiError(404, "ANALYSIS_NOT_FOUND", "Nie znaleziono analizy.")
+    if row["status"] != "completed":
+        raise ApiError(409, "RESULT_NOT_READY", "Wynik nie jest dostępny.")
+    return row
+
+
+@app.put("/api/v1/analyses/{analysis_id}/files/corrected", response_model=Analysis,
+         dependencies=[Depends(same_origin)], responses={
+             **ANALYSIS_ERRORS, 403: {"model": ErrorResponse, "description": "FORBIDDEN_ORIGIN"},
+             409: {"model": ErrorResponse, "description": "RESULT_NOT_READY"},
+             413: {"model": ErrorResponse, "description": "FILE_TOO_LARGE or REQUEST_TOO_LARGE"},
+             415: {"model": ErrorResponse, "description": "UNSUPPORTED_FILE_TYPE"},
+         })
+def save_corrected_mask(analysis_id: UUID, user: CurrentUser, file: Annotated[UploadFile, File()]):
+    with connect() as conn:
+        row = find_completed(conn, analysis_id, user.id)
+
+        def check_size(width, height):
+            if (width, height) != (row["width"], row["height"]):
+                raise ApiError(422, "MASK_SIZE_MISMATCH", "Rozmiar maski musi być taki sam jak rozmiar obrazu.",
+                               {"width": row["width"], "height": row["height"]})
+
+        _, image = read_png(file, check_size)
+        mask = binary_mask(image)
+        folder = STORAGE_DIR / str(analysis_id)
+        temporary = folder / "corrected.tmp"
+        mask.save(temporary, format="PNG")
+        temporary.replace(folder / "corrected.png")
+        row = conn.execute("UPDATE analyses SET corrected_at = clock_timestamp() WHERE id = %s RETURNING *",
+                           (analysis_id,)).fetchone()
+        return serialize(conn, row)
+
+
+@app.delete("/api/v1/analyses/{analysis_id}/files/corrected", response_model=Analysis,
+            dependencies=[Depends(same_origin)], responses={
+                **ANALYSIS_ERRORS, 403: {"model": ErrorResponse, "description": "FORBIDDEN_ORIGIN"},
+                409: {"model": ErrorResponse, "description": "RESULT_NOT_READY"},
+            })
+def delete_corrected_mask(analysis_id: UUID, user: CurrentUser):
+    with connect() as conn:
+        find_completed(conn, analysis_id, user.id)
+        (STORAGE_DIR / str(analysis_id) / "corrected.png").unlink(missing_ok=True)
+        row = conn.execute("UPDATE analyses SET corrected_at = NULL WHERE id = %s RETURNING *",
+                           (analysis_id,)).fetchone()
+        return serialize(conn, row)
