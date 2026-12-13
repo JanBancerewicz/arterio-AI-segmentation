@@ -12,3 +12,9 @@ PyYAML==6.0.3
 munch==4.0.0
 tqdm==4.66.0
 six==1.17.0
+# Qwen3-VL vision tower (train_qwen_seg_new.py requires transformers >= 4.57).
+transformers==4.57.1
+tokenizers==0.22.1
+regex==2024.11.6
+filelock==3.16.1
+requests==2.32.3

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from . import config
 
 UNET_ID = "unet-resnet34"
+QWEN_ID = "qwen3vl-lora-deepstack"
+QWEN_PROCESSOR_FILE = "preprocessor_config.json"
 
 
 @dataclass(frozen=True)
@@ -22,6 +24,10 @@ def catalogue():
         ModelSpec(UNET_ID, "U-Net (ResNet-34)", config.UNET_MODEL_VERSION,
                   "Segmentacja naczyń: U-Net, wejście 512×512, normalizacja ImageNet.",
                   config.UNET_CHECKPOINT_PATH.is_file()),
+        ModelSpec(QWEN_ID, "Qwen3-VL-8B (LoRA, DeepStack)", config.QWEN_MODEL_VERSION,
+                  "Segmentacja naczyń: wieża wizyjna Qwen3-VL z adapterami LoRA i dekoderem CNN, wejście 512×512.",
+                  config.QWEN_CHECKPOINT_PATH.is_file()
+                  and (config.QWEN_CHECKPOINT_PATH.parent / QWEN_PROCESSOR_FILE).is_file()),
     ]
 
 

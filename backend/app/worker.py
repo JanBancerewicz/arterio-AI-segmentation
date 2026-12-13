@@ -2,6 +2,7 @@
 import logging
 import signal
 from datetime import datetime, timezone
+from importlib import import_module
 from threading import Event
 from time import monotonic
 from uuid import uuid4
@@ -12,7 +13,7 @@ from . import config
 from .config import JOB_TIMEOUT_SECONDS, STORAGE_DIR, WORKER_HEARTBEAT_SECONDS
 from .execution import ComputationFailed, JobExecutor
 from .inference import ModelLoadError
-from .models import UNET_ID
+from .models import QWEN_ID, UNET_ID
 from .worker_monitor import fail_job, heartbeat, monitoring_connection, recover_jobs, unregister
 
 log = logging.getLogger(__name__)
@@ -64,20 +65,26 @@ def save_result(folder, image, mask):
         temporary.replace(folder / f"{kind}.png")
 
 
+def model_settings(model_id):
+    if model_id == UNET_ID:
+        return "unet", config.UNET_CHECKPOINT_PATH, config.UNET_MODEL_VERSION, config.UNET_DEVICE, config.UNET_THRESHOLD
+    if model_id == QWEN_ID:
+        return "qwen", config.QWEN_CHECKPOINT_PATH, config.QWEN_MODEL_VERSION, config.QWEN_DEVICE, config.QWEN_THRESHOLD
+    raise ModelLoadError("Unknown model assigned to worker")
+
+
 def run_inference(row, worker_id):
     if row["model_id"] == config.MODEL_ID:
         return run_smoke_inference(row, worker_id)
-    if row["model_id"] != UNET_ID:
-        raise ModelLoadError("Unknown model assigned to worker")
-    if row["model_version"] != config.UNET_MODEL_VERSION:
+    adapter, checkpoint, version, device, threshold = model_settings(row["model_id"])
+    if row["model_version"] != version:
         raise ModelLoadError("Queued model version differs from the worker configuration")
     try:
-        from .unet import get_segmenter
+        get_segmenter = import_module(f".{adapter}", __package__).get_segmenter
     except ImportError as exc:
-        raise ModelLoadError("U-Net dependencies are missing from the worker image") from exc
+        raise ModelLoadError("Model dependencies are missing from the worker image") from exc
     folder = STORAGE_DIR / str(row["id"])
-    segmenter = get_segmenter(str(config.UNET_CHECKPOINT_PATH), row["model_version"],
-                              config.UNET_DEVICE, config.UNET_THRESHOLD)
+    segmenter = get_segmenter(str(checkpoint), version, device, threshold)
     tensor, size = segmenter.preprocess(folder / "original.png")
     set_stage(row["id"], worker_id, "inference")
     mask = segmenter.predict(tensor)
@@ -179,7 +186,7 @@ def main():
     executor = JobExecutor(STORAGE_DIR)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    log.info("Starting worker %s (smoke-test and optional U-Net)", worker_id)
+    log.info("Starting worker %s (smoke-test, optional U-Net and Qwen)", worker_id)
     try:
         while not stop.is_set():
             try:

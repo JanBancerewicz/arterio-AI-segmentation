@@ -211,6 +211,12 @@ cython_debug/
 *.bin
 checkpoints/*
 !checkpoints/.gitkeep
+!checkpoints/unet/
+!checkpoints/qwen/
+checkpoints/unet/*
+checkpoints/qwen/*
+!checkpoints/unet/.gitkeep
+!checkpoints/qwen/.gitkeep
 arterio_checkpoints/*
 !arterio_checkpoints/.gitkeep
 

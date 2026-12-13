@@ -10,10 +10,15 @@ x-backend: &backend
     SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-120}
     CHECKPOINT_DIR: /models
-    UNET_CHECKPOINT_PATH: ${UNET_CHECKPOINT_PATH:-/models/unet_best.pth}
+    UNET_CHECKPOINT_PATH: ${UNET_CHECKPOINT_PATH:-/models/unet/unet_best.pth}
     UNET_MODEL_VERSION: ${UNET_MODEL_VERSION:-unversioned}
     UNET_DEVICE: ${UNET_DEVICE:-cpu}
     UNET_THRESHOLD: ${UNET_THRESHOLD:-0.5}
+    QWEN_CHECKPOINT_PATH: ${QWEN_CHECKPOINT_PATH:-/models/qwen/qwen_seg.pth}
+    QWEN_MODEL_VERSION: ${QWEN_MODEL_VERSION:-unversioned}
+    QWEN_DEVICE: ${QWEN_DEVICE:-cpu}
+    QWEN_THRESHOLD: ${QWEN_THRESHOLD:-0.5}
+    HF_HUB_OFFLINE: '1'
   volumes:
     - analysis-files:/var/lib/arterio
     - ./checkpoints:/models:ro

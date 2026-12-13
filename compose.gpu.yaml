@@ -6,4 +6,5 @@ services:
         TORCH_INDEX_URL: https://download.pytorch.org/whl/cu128
     environment:
       UNET_DEVICE: cuda:0
+      QWEN_DEVICE: cuda:0
     gpus: all

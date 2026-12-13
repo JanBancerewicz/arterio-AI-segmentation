@@ -21,14 +21,30 @@ SSE_MAX_PER_USER = 3
 SSE_MAX_TOTAL = 50
 MODEL_ID = "smoke-test"
 CHECKPOINT_DIR = Path(os.environ.get("CHECKPOINT_DIR", "checkpoints")).resolve()
-UNET_CHECKPOINT_PATH = Path(os.environ.get("UNET_CHECKPOINT_PATH", str(CHECKPOINT_DIR / "unet_best.pth"))).resolve()
+
+
+def device_setting(name):
+    device = os.environ.get(name, "cpu")
+    if not re.fullmatch(r"cpu|cuda(?::[0-9]+)?", device):
+        raise ValueError(f"{name} must be cpu, cuda or cuda:N")
+    return device
+
+
+def threshold_setting(name):
+    threshold = float(os.environ.get(name, "0.5"))
+    if not math.isfinite(threshold) or not 0 < threshold < 1:
+        raise ValueError(f"{name} must be between 0 and 1")
+    return threshold
+
+
+UNET_CHECKPOINT_PATH = Path(os.environ.get("UNET_CHECKPOINT_PATH", str(CHECKPOINT_DIR / "unet" / "unet_best.pth"))).resolve()
 UNET_MODEL_VERSION = os.environ.get("UNET_MODEL_VERSION", "unversioned")
-UNET_DEVICE = os.environ.get("UNET_DEVICE", "cpu")
-if not re.fullmatch(r"cpu|cuda(?::[0-9]+)?", UNET_DEVICE):
-    raise ValueError("UNET_DEVICE must be cpu, cuda or cuda:N")
-UNET_THRESHOLD = float(os.environ.get("UNET_THRESHOLD", "0.5"))
-if not math.isfinite(UNET_THRESHOLD) or not 0 < UNET_THRESHOLD < 1:
-    raise ValueError("UNET_THRESHOLD must be between 0 and 1")
+UNET_DEVICE = device_setting("UNET_DEVICE")
+UNET_THRESHOLD = threshold_setting("UNET_THRESHOLD")
+QWEN_CHECKPOINT_PATH = Path(os.environ.get("QWEN_CHECKPOINT_PATH", str(CHECKPOINT_DIR / "qwen" / "qwen_seg.pth"))).resolve()
+QWEN_MODEL_VERSION = os.environ.get("QWEN_MODEL_VERSION", "unversioned")
+QWEN_DEVICE = device_setting("QWEN_DEVICE")
+QWEN_THRESHOLD = threshold_setting("QWEN_THRESHOLD")
 JOB_TIMEOUT_SECONDS = int(os.environ.get("JOB_TIMEOUT_SECONDS", "120"))
 if JOB_TIMEOUT_SECONDS < 1:
     raise ValueError("JOB_TIMEOUT_SECONDS must be positive")

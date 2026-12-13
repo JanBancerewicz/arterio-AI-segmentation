@@ -1,6 +1,7 @@
 from io import BytesIO
 
 from PIL import Image
+import pytest
 
 from app import config, worker
 from app.execution import JobExecutor
@@ -62,3 +63,50 @@ def test_child_preserves_model_error_codes(client):
             assert result["status"] == "failed" and result["errorCode"] == expected
         finally:
             executor.close()
+
+
+def upload_qwen(client):
+    image = BytesIO()
+    Image.new("L", (256, 256), 128).save(image, format="PNG")
+    return client.post("/api/v1/analyses", data={"modelId": "qwen3vl-lora-deepstack"},
+                       files={"file": ("qwen.png", image.getvalue(), "image/png")})
+
+
+def qwen_files(folder, processor=True):
+    path = folder / "qwen_seg.pth"
+    path.write_bytes(b"test preflight only; not trained weights")
+    if processor:
+        (folder / "preprocessor_config.json").write_text("{}", encoding="utf-8")
+    return path
+
+
+def test_qwen_needs_checkpoint_and_processor(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "QWEN_CHECKPOINT_PATH", qwen_files(tmp_path, processor=False))
+    qwen = next(model for model in client.get("/api/v1/models").json() if model["id"] == "qwen3vl-lora-deepstack")
+    assert qwen["available"] is False and qwen["isDefault"] is False
+    response = upload_qwen(client)
+    assert response.status_code == 503 and response.json()["error"]["code"] == "MODEL_UNAVAILABLE"
+
+
+def test_qwen_is_never_the_default_model(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "QWEN_CHECKPOINT_PATH", qwen_files(tmp_path))
+    monkeypatch.setattr(config, "QWEN_MODEL_VERSION", "qwen-1")
+    models = client.get("/api/v1/models").json()
+    qwen = next(model for model in models if model["id"] == "qwen3vl-lora-deepstack")
+    assert qwen["available"] is True and qwen["isDefault"] is False
+    response = upload_qwen(client)
+    assert response.status_code == 201
+    assert response.json()["modelVersion"] == "qwen-1"
+
+
+def test_worker_refuses_qwen_job_for_other_version(client, tmp_path, monkeypatch):
+    from uuid import uuid4
+    monkeypatch.setattr(config, "QWEN_CHECKPOINT_PATH", qwen_files(tmp_path))
+    monkeypatch.setattr(config, "QWEN_MODEL_VERSION", "qwen-1")
+    analysis = upload_qwen(client).json()
+    worker_id = uuid4()
+    row = worker.claim_job(worker_id)
+    monkeypatch.setattr(config, "QWEN_MODEL_VERSION", "qwen-2")
+    with pytest.raises(ModelLoadError, match="version"):
+        worker.run_inference(row, worker_id)
+    assert not (worker.STORAGE_DIR / analysis["id"] / "mask.png").exists()

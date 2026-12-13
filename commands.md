@@ -195,3 +195,47 @@ python generate_plots.py --lang en    # English only (for git)
 ```
 
 Reads JSONs from `results/`. The `plots_en/` folder is tracked; `plots/` stays local.
+
+## 7. Checkpoints for the application
+
+The app reads weights from `checkpoints/` (mounted read-only as `/models`):
+
+```
+checkpoints/
+  unet/unet_best.pth                  ← from train_unet.py (step 2), copied as is
+  qwen/qwen_seg.pth                   ← converted (below)
+  qwen/preprocessor_config.json       ← written by the converter
+```
+
+### 7a. Qwen: convert the training checkpoint
+
+Put `qwen_seg_best_LoRA_deepstack.pth` (step 3b) in `checkpoints/qwen/`, then:
+
+```bash
+docker compose --profile test build tests
+docker compose --profile test run --rm --no-deps -v ./checkpoints/qwen:/out tests \
+  python -m scripts.convert_qwen_checkpoint \
+  --checkpoint /out/qwen_seg_best_LoRA_deepstack.pth --out-dir /out
+```
+
+- downloads only the vision-tower shards of `Qwen/Qwen3-VL-8B-Instruct`, not the whole 8B model
+- merges LoRA into the vision weights (alpha = 2r), so the app needs neither `peft` nor the language model
+- result: one ~1.3 GB file; fits in 4 GB VRAM
+
+### 7b. Check that the app reproduces the training metrics
+
+Needs `data/masks/test/` (step 1).
+
+```bash
+docker compose run --rm --no-deps -v ./backend/scripts:/app/scripts:ro -v ./data:/data:ro worker \
+  python -m scripts.evaluate_segmenter --model qwen --checkpoint /models/qwen/qwen_seg.pth \
+  --images /data/syntax/test/images --masks /data/masks/test
+```
+
+- runs in the worker image, so it checks exactly the code and libraries the app uses
+- `at_512` should match `results/qwen_metrics_LoRA_deepstack.json` (test Dice 0.7585)
+- the same with `--model unet --checkpoint /models/unet/unet_best.pth` → `results/unet_metrics.json` (0.7955)
+- GPU: `docker compose -f compose.yaml -f compose.gpu.yaml build worker`, then the same command with
+  `-f compose.yaml -f compose.gpu.yaml` right after `docker compose` and `--device cuda:0` at the end
+
+Then set `QWEN_MODEL_VERSION` (and `UNET_MODEL_VERSION`) in `.env` and run `docker compose up -d --build`.
