@@ -38,7 +38,6 @@ export const useAnalysisEvents = () => {
             source.addEventListener('session.expired', expire);
             source.onerror = () => {
                 if (disposed) return;
-                // Native EventSource retries broken streams. HTTP errors may close it permanently.
                 if (source.readyState === EventSource.CLOSED) {
                     clearTimeout(reconnectTimer);
                     reconnectTimer = setTimeout(connect, 5000);
@@ -47,9 +46,7 @@ export const useAnalysisEvents = () => {
                 checkingSession = true;
                 void getSession(controller.signal).then(user => {
                     if (!user) expire();
-                }).catch(() => {
-                    // Network failure is not evidence of an expired session.
-                }).finally(() => { checkingSession = false; });
+                }).catch(() => {}).finally(() => { checkingSession = false; });
             };
         };
         connect();

@@ -75,7 +75,7 @@ def test_invalid_uploads_do_not_create_jobs(client, monkeypatch):
 def test_pagination_filters_and_repeat_migration(client):
     first, second = create(client), create(client)
     client.post(f"/api/v1/analyses/{first['id']}/cancel")
-    migrate.main()  # Re-running initialization must retain data.
+    migrate.main()
     page = client.get("/api/v1/analyses?pageSize=1").json()
     assert page["total"] == 2
     assert page["items"][0]["id"] == second["id"]

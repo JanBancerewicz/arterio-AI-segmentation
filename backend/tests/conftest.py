@@ -12,7 +12,6 @@ from app import db, main, migrate, users, worker
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """Real PostgreSQL, isolated schema and storage for each test."""
     original_url = db.DATABASE_URL
     schema = "test_" + uuid4().hex
     with psycopg.connect(original_url) as conn:

@@ -16,7 +16,6 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         username = normalize_username(args.username)
-        # Never fall back to echoing a password when there is no usable terminal.
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
             password = getpass.getpass("Hasło tymczasowe (12–128 znaków): ")

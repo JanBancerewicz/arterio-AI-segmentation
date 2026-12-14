@@ -1,4 +1,3 @@
-"""Database liveness checks shared by the API and worker supervisor."""
 from contextlib import contextmanager
 import logging
 from threading import Event, Thread
@@ -11,7 +10,6 @@ log = logging.getLogger(__name__)
 
 @contextmanager
 def monitoring_connection():
-    """Keep a database lock from blocking supervision indefinitely."""
     with connect() as conn:
         conn.execute("SET LOCAL statement_timeout = '2s'")
         conn.execute("SET LOCAL lock_timeout = '1s'")
@@ -27,7 +25,6 @@ def heartbeat(worker_id):
 
 
 def recover_jobs():
-    """A missing/stale supervisor cannot keep a job in processing indefinitely."""
     with monitoring_connection() as conn:
         rows = conn.execute(
             """UPDATE analyses AS a SET status = 'failed', error_code = 'WORKER_LOST',

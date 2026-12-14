@@ -1,4 +1,3 @@
-"""Bound request bytes before multipart parsing can spool an oversized file."""
 from uuid import uuid4
 
 from starlette.responses import JSONResponse

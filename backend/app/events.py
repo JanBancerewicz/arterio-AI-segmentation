@@ -1,4 +1,3 @@
-"""One authenticated SSE stream per client, backed by PostgreSQL NOTIFY."""
 from contextlib import aclosing
 import json
 import logging
@@ -35,7 +34,6 @@ def notification_for_user(payload, user_id):
     if owner == user_id:
         return "analysis.changed", {"analysisId": analysis_id, "queueChanged": data.get("queueChanged") is True}
     if data.get("queueChanged") is True:
-        # Queue positions are global, but foreign analysis/user IDs stay private.
         return "queue.changed", {}
     return None
 
@@ -50,7 +48,6 @@ async def session_alive(connection, digest, user_id):
 
 
 async def reserve_stream(connection, user_id):
-    # Session advisory locks are released automatically when this connection closes.
     cursor = await connection.execute(
         """SELECT slot FROM generate_series(0, %s - 1) AS slots(slot)
            WHERE pg_try_advisory_lock(73190424, hashtext(%s || ':' || slot::text)) LIMIT 1""",

@@ -1,4 +1,3 @@
-"""One supervised job at a time, with a reusable computation subprocess."""
 import logging
 import signal
 from datetime import datetime, timezone
@@ -45,7 +44,6 @@ def set_stage(analysis_id, worker_id, stage):
 
 
 def run_smoke_inference(row, worker_id):
-    """Synthetic brightness threshold, NOT a vessel segmentation algorithm."""
     folder = STORAGE_DIR / str(row["id"])
     with Image.open(folder / "original.png") as source:
         image = source.convert("RGB")
@@ -158,7 +156,7 @@ def process_job(row, worker_id, executor=None, stop_event=None):
         else:
             fail_job(row["id"], worker_id, "TIMEOUT", "Przekroczono limit czasu przetwarzania.")
     except Exception as exc:
-        executor.close()  # Kill computation before marking a terminal state.
+        executor.close()
         if isinstance(exc, TimeoutError):
             code, message = "TIMEOUT", "Przekroczono limit czasu przetwarzania."
         elif isinstance(exc, WorkerStopped):

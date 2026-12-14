@@ -1,4 +1,3 @@
-"""Versioned SQL migrations, run once by the Compose init service."""
 from pathlib import Path
 
 from .db import connect

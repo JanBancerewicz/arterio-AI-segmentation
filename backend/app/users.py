@@ -1,4 +1,3 @@
-"""Account creation shared by the administrative CLI and future auth code."""
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,8 +8,6 @@ from psycopg.errors import UniqueViolation
 
 from .db import connect
 
-# Fixed parameters make the choice reproducible in the project report.
-# Each call generates its own random salt; the encoded hash includes parameters.
 password_hasher = PasswordHasher(
     time_cost=3, memory_cost=65536, parallelism=4,
     hash_len=32, salt_len=16, type=Type.ID,
@@ -50,7 +47,6 @@ def create_user(username: str, display_name: str, password: str, must_change_pas
     if not 1 <= len(display_name) <= 100 or not all(c.isprintable() for c in display_name):
         raise ValueError("Nazwa wyświetlana musi mieć 1–100 znaków i nie zawierać znaków sterujących.")
     validate_password(password)
-    # Do not strip or normalize passwords. Only the encoded hash enters SQL.
     password_hash = password_hasher.hash(password)
     try:
         with connect() as conn:

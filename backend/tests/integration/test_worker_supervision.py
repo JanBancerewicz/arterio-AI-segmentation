@@ -37,12 +37,11 @@ def test_real_hang_is_killed_and_next_job_completes(client, monkeypatch):
     assert monotonic() - started < 10
     assert executor.process is None
     folder = main.STORAGE_DIR / analysis["id"]
-    assert (folder / "started").is_file()  # The task ran, not just interpreter startup.
+    assert (folder / "started").is_file()
     assert not (folder / "late-result").exists()
     result = client.get(f"/api/v1/analyses/{analysis['id']}").json()
     assert result["status"] == "failed" and result["errorCode"] == "TIMEOUT"
     assert result["files"]["mask"] is None
-    # A replacement computation process can run the following queued task.
     executor.task = None
     next_analysis = create(client)
     try:
@@ -53,7 +52,6 @@ def test_real_hang_is_killed_and_next_job_completes(client, monkeypatch):
 
 
 def test_heartbeat_continues_during_computation(client):
-    # Exercise the real 2s/10s settings instead of a scheduler-sensitive 1s cutoff.
     analysis = create(client)
     worker_id = uuid4()
     row = worker.claim_job(worker_id)
@@ -87,7 +85,6 @@ def test_api_detects_lost_worker_without_another_worker(client):
         sleep(0.1)
     assert result["status"] == "failed" and result["errorCode"] == "WORKER_LOST"
     assert client.get(f"/api/v1/analyses/{queued['id']}").json()["status"] == "queued"
-    # Late supervisor activity must not resurrect the failed analysis.
     worker.process_job({"id": row_id(analysis)}, worker_id)
     assert client.get(f"/api/v1/analyses/{analysis['id']}").json()["errorCode"] == "WORKER_LOST"
 

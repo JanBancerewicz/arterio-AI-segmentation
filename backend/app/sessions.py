@@ -1,4 +1,3 @@
-"""Opaque browser tokens; only SHA-256 digests are stored in PostgreSQL."""
 import hashlib
 import re
 import secrets
@@ -12,7 +11,6 @@ from .db import connect
 from .schemas import PublicUser
 from .users import normalize_username, password_hasher
 
-# Unknown users still incur password verification, reducing username timing leaks.
 _dummy_hash = password_hasher.hash(secrets.token_urlsafe(32))
 
 
@@ -33,7 +31,7 @@ def login(username: str, password: str, previous_token: str | None = None) -> Se
     try:
         normalized = normalize_username(username)
     except ValueError:
-        normalized = ""  # Cannot match a valid username in the database.
+        normalized = ""
     with connect() as conn:
         row = conn.execute(
             "SELECT id, username, display_name, must_change_password, password_hash FROM users WHERE username = %s",
@@ -55,7 +53,6 @@ def login(username: str, password: str, previous_token: str | None = None) -> Se
                 "UPDATE users SET password_hash = %s WHERE id = %s AND password_hash = %s",
                 (replacement_hash, row["id"], row["password_hash"]),
             )
-        # Only successful login rotates the current browser session.
         previous_digest = token_digest(previous_token)
         if previous_digest:
             conn.execute("DELETE FROM sessions WHERE token_hash = %s", (previous_digest,))
@@ -113,7 +110,6 @@ def change_password(session: Session, current_password: str, new_password: str) 
         ).fetchone()
         if not user:
             return None
-        # Sessions opened with the old password end; this browser stays signed in.
         conn.execute("DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s",
                      (session.user.id, token_digest(session.token)))
     return PublicUser.model_validate(user)

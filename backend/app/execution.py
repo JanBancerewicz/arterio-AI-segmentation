@@ -1,4 +1,3 @@
-"""Reusable, isolated computation process. Only the supervisor publishes results."""
 import logging
 import multiprocessing
 from pathlib import Path

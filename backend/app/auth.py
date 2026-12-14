@@ -1,4 +1,3 @@
-"""Authentication endpoints and shared session dependencies."""
 from datetime import datetime, timezone
 from math import ceil
 from typing import Annotated
@@ -42,7 +41,6 @@ def clear_session_cookie(response: Response) -> None:
 
 
 def require_session(request: Request, token: Annotated[str | None, Depends(cookie)]) -> sessions.Session:
-    """Authenticate and let the HTTP middleware refresh every response type."""
     session = sessions.current_session(token)
     if not session:
         raise ApiError(401, "UNAUTHENTICATED", "Sesja wygasła lub użytkownik nie jest zalogowany.")

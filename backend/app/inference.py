@@ -1,6 +1,3 @@
-"""Exceptions safe to translate into public processing-error codes."""
-
-
 class ModelLoadError(RuntimeError):
     code = "MODEL_LOAD_FAILED"
 

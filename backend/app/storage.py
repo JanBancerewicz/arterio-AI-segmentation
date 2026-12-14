@@ -1,4 +1,3 @@
-"""Durable cleanup after deletion; a filesystem failure can be retried."""
 from contextlib import contextmanager
 import logging
 from pathlib import Path
@@ -23,7 +22,7 @@ def cleanup_pending(storage_dir):
             assert folder.parent == root
             try:
                 if folder.is_symlink():
-                    folder.unlink()  # Never follow a link outside the storage volume.
+                    folder.unlink()
                 elif folder.exists():
                     shutil.rmtree(folder)
             except OSError:

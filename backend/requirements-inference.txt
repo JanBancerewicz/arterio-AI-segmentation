@@ -1,5 +1,3 @@
-# Matches the checkpoint architecture used by train_unet.py (SMP 0.3.3).
-# torch==2.9.1 / torchvision==0.24.1 are installed separately from the CPU/CUDA index.
 segmentation-models-pytorch==0.3.3
 numpy==1.26.4
 opencv-python-headless==4.11.0.86
@@ -12,7 +10,6 @@ PyYAML==6.0.3
 munch==4.0.0
 tqdm==4.66.0
 six==1.17.0
-# Qwen3-VL vision tower (train_qwen_seg_new.py requires transformers >= 4.57).
 transformers==4.57.1
 tokenizers==0.22.1
 regex==2024.11.6

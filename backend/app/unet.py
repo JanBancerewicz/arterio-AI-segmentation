@@ -1,4 +1,3 @@
-"""U-Net adapter matching train_unet.py and augmentations.py validation input."""
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,7 +32,6 @@ class UnetSegmenter:
             self.model = smp.Unet(encoder_name="resnet34", encoder_weights=None,
                                   in_channels=3, classes=1, activation=None)
             state = checkpoint["state_dict"]
-            # Also accept checkpoints saved directly from DataParallel.
             if state and all(key.startswith("module.") for key in state):
                 state = {key.removeprefix("module."): value for key, value in state.items()}
             self.model.load_state_dict(state, strict=True)
@@ -46,7 +44,6 @@ class UnetSegmenter:
             raise ModelLoadError("Cannot load the configured U-Net checkpoint") from exc
 
     def preprocess(self, image_path):
-        # The training dataset reads 8-bit grayscale with OpenCV, then replicates RGB.
         gray = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
         if gray is None:
             raise ValueError("Cannot decode inference input")
@@ -73,5 +70,4 @@ class UnetSegmenter:
 
 @lru_cache(maxsize=1)
 def get_segmenter(checkpoint_path, version, device, threshold):
-    # A new checkpoint/version requires restarting the computation process.
     return UnetSegmenter(checkpoint_path, device=device, threshold=threshold)

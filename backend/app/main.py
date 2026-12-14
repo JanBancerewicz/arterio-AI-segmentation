@@ -1,4 +1,3 @@
-"""Local prototype with session authentication and per-user analyses."""
 import logging
 import shutil
 import warnings
@@ -57,8 +56,6 @@ async def request_metadata(request: Request, call_next):
     response = await call_next(request)
     session = getattr(request.state, "auth_session", None)
     if session and response.status_code < 400:
-        # Dependencies' Response headers are not merged into FileResponse or
-        # JSONResponse. Refresh here so downloads also retain an active session.
         set_session_cookie(response, session)
     response.headers["X-Request-ID"] = request.state.request_id
     response.headers["Cache-Control"] = "no-store"

@@ -16,7 +16,6 @@ export const MaskEditor = ({analysis, onClose}: Props) => {
     const source = useQuery({
         queryKey: [...analysisKeys.detail(analysis.id), 'editor-source'],
         queryFn: ({signal}) => loadMaskSource(analysis.id, analysis.width, analysis.height, analysis.files.corrected !== null, signal),
-        // The original prediction is immutable; SSE must not replace a local editing session.
         staleTime: 'static',
         gcTime: 0,
     });

@@ -33,7 +33,6 @@ BEGIN
         END IF;
     END IF;
     IF owner_id IS NOT NULL THEN
-        -- A separate channel for each schema keeps isolated test data separate.
         PERFORM pg_notify('arterio_analyses_' || substr(md5(TG_TABLE_SCHEMA), 1, 16),
             json_build_object('userId', owner_id, 'analysisId', changed_id,
                               'queueChanged', queue_changed)::text);

@@ -18,7 +18,6 @@ export const AnalysesList = () => {
     const allowedStatuses = statusesByFilter[statusFilter];
     const {data, isPending, isError, fetchNextPage, hasNextPage, isFetching, refetch} =
         useAnalyses(allowedStatuses?.join(',') ?? '');
-    // Page boundaries can move when a new analysis is created.
     const visibleAnalyses = data
         ? [...new Map(data.pages.flatMap(page => page.items).map(item => [item.id, item])).values()]
         : undefined;

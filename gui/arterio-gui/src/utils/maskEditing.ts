@@ -1,7 +1,6 @@
 export type Point = {x: number; y: number};
 export type Bounds = {left: number; top: number; right: number; bottom: number};
 
-// Paint pixel centres within a circular brush swept along the entire segment.
 export const paintSegment = (pixels: Uint8Array, width: number, height: number,
     from: Point, to: Point, diameter: number, value: 0 | 255): Bounds | null => {
     const radius = diameter / 2;

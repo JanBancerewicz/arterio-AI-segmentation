@@ -1,4 +1,3 @@
-"""HTTP smoke test against an already running Compose stack."""
 import argparse
 import getpass
 import json

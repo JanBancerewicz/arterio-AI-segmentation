@@ -1,4 +1,3 @@
-"""Qwen3-VL adapter matching train_qwen_seg_new.py (LoRA, DeepStack) on the vision tower only."""
 from functools import lru_cache
 import json
 from pathlib import Path

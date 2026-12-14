@@ -20,6 +20,7 @@ def test_unet_without_checkpoint_unavailable(client, tmp_path, monkeypatch):
     models = client.get("/api/v1/models").json()
     unet = next(model for model in models if model["id"] == "unet-resnet34")
     assert unet["available"] is False and unet["isDefault"] is False
+    assert unet["description"].startswith("Brak pliku z wagami")
     assert sum(model["isDefault"] for model in models) == 1
     response = upload_unet(client)
     assert response.status_code == 503 and response.json()["error"]["code"] == "MODEL_UNAVAILABLE"
@@ -84,6 +85,7 @@ def test_qwen_needs_checkpoint_and_processor(client, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "QWEN_CHECKPOINT_PATH", qwen_files(tmp_path, processor=False))
     qwen = next(model for model in client.get("/api/v1/models").json() if model["id"] == "qwen3vl-lora-deepstack")
     assert qwen["available"] is False and qwen["isDefault"] is False
+    assert qwen["description"].startswith("Brak pliku z wagami")
     response = upload_qwen(client)
     assert response.status_code == 503 and response.json()["error"]["code"] == "MODEL_UNAVAILABLE"
 
@@ -94,6 +96,7 @@ def test_qwen_is_never_the_default_model(client, tmp_path, monkeypatch):
     models = client.get("/api/v1/models").json()
     qwen = next(model for model in models if model["id"] == "qwen3vl-lora-deepstack")
     assert qwen["available"] is True and qwen["isDefault"] is False
+    assert qwen["name"].startswith("CAVIAR") and "Brak" not in qwen["description"]
     response = upload_qwen(client)
     assert response.status_code == 201
     assert response.json()["modelVersion"] == "qwen-1"

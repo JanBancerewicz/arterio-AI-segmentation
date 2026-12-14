@@ -12,7 +12,6 @@ import {useDeleteAnalysis} from '../hooks/useDeleteAnalysis.ts';
 
 export const AnalysisPage = () => {
     const {id = ''} = useParams();
-    // Keep mutation feedback scoped to the analysis when navigating through history.
     return <AnalysisDetails key={id} id={id} />;
 };
 
